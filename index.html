@@ -150,7 +150,7 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: v
   </section>
 
   <button class="ghost" id="disconnect" hidden>Отключиться</button>
-  <p class="note">Работает в браузере Bluefy на iPhone (или Chrome на Android/компьютере). Аккумулятор держит одно подключение: закрой другие приложения, которые к нему подключены. Обновлено: <span id="upd">–</span> · версия 6</p>
+  <p class="note">Работает в браузере Bluefy на iPhone (или Chrome на Android/компьютере). Аккумулятор держит одно подключение: закрой другие приложения, которые к нему подключены. Обновлено: <span id="upd">–</span> · <span id="wsync">виджет: ждёт подключения</span> · версия 7</p>
 </main>
 
 <script>
@@ -449,6 +449,27 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 setInterval(tick, TICK_MS);
 renderForecast();
+
+// ================= Отправка в виджет на iPhone =================
+// Пока страница подключена к аккумулятору, раз в 30 с шлём короткий JSON в ntfy.sh.
+// Виджет Claude «Аккумулятор HN_BMS» читает этот канал.
+const WIDGET_TOPIC = "hnbms-mg7k2q9x4w", PUSH_MS = 30000;
+let lastPush = 0;
+async function pushToWidget() {
+  const connected = gotData && device && device.gatt && device.gatt.connected;
+  if (!connected || state.soc == null || Date.now() - lastPush < PUSH_MS - 500) return;
+  lastPush = Date.now();
+  const keys = ["soc", "total", "current", "power", "soccap", "batcap", "temp1", "cycle", "chg_mos", "dsg_mos", "warn"];
+  const out = {};
+  keys.forEach(k => { if (state[k] != null) out[k] = state[k]; });
+  try {
+    const r = await fetch("https://ntfy.sh/" + WIDGET_TOPIC, { method: "POST", body: JSON.stringify(out) });
+    $("wsync").textContent = r.ok ? "виджет: отправлено " + new Date().toLocaleTimeString("ru-RU") : "виджет: ошибка " + r.status;
+  } catch (e) {
+    $("wsync").textContent = "виджет: нет интернета";
+  }
+}
+setInterval(pushToWidget, 5000);
 </script>
 </body>
 </html>
